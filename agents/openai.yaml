@@ -1,0 +1,4 @@
+interface:
+  display_name: "Folder Organizer"
+  short_description: "Safely audit, organize, quarantine, and restore folder contents"
+  default_prompt: "Audit and organize this folder safely. Preview changes first and keep all applied moves reversible."
