@@ -1,4 +1,4 @@
 interface:
   display_name: "Folder Organizer"
   short_description: "Safely audit, organize, quarantine, and restore folder contents"
-  default_prompt: "Audit and organize this folder safely. Preview changes first and keep all applied moves reversible."
+  default_prompt: "폴더 정리하자. 대상 폴더를 정확히 확인하고 PARA 또는 확장자 전략을 선택한 뒤, 미리보기를 먼저 보고하고 모든 이동을 복구 가능하게 처리해 주세요."

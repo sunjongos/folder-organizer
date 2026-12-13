@@ -1,0 +1,8 @@
+{
+  "rules": [
+    {"glob": "*2027-accreditation*", "destination": "1 Projects/2027 Hospital Accreditation"},
+    {"glob": "*monthly-finance*", "destination": "2 Areas/Finance"},
+    {"glob": "*mri-guideline*", "destination": "3 Resources/Medical Imaging"},
+    {"glob": "*completed-2026*", "destination": "4 Archives/2026"}
+  ]
+}

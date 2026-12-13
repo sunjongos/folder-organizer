@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import shutil
 from datetime import datetime, timezone
@@ -19,6 +20,8 @@ CATEGORIES = {
     "Code": {".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".c", ".cpp", ".h", ".go", ".rs", ".sh", ".sql", ".ipynb"},
     "Installers": {".deb", ".rpm", ".dmg", ".pkg", ".msi", ".exe", ".appimage"},
 }
+
+PARA_ROOTS = {"0 Inbox", "1 Projects", "2 Areas", "3 Resources", "4 Archives"}
 
 
 def category_for(path: Path) -> str:
@@ -50,10 +53,33 @@ def available_destination(directory: Path, name: str) -> Path:
         index += 1
 
 
-def build_plan(target: Path) -> tuple[list[dict], list[dict]]:
+def load_para_rules(raw: str | None) -> list[dict]:
+    if not raw:
+        return []
+    payload = json.loads(Path(raw).expanduser().resolve().read_text(encoding="utf-8"))
+    rules = payload.get("rules", [])
+    for rule in rules:
+        destination = Path(rule["destination"])
+        if destination.is_absolute() or ".." in destination.parts or not destination.parts:
+            raise SystemExit(f"Unsafe PARA destination: {destination}")
+        if destination.parts[0] not in PARA_ROOTS:
+            raise SystemExit(f"PARA destination must start with a numbered root: {destination}")
+        if not rule.get("glob"):
+            raise SystemExit("Each PARA rule requires a non-empty glob")
+    return rules
+
+
+def para_destination(item: Path, rules: list[dict]) -> str:
+    for rule in rules:
+        if fnmatch.fnmatch(item.name.casefold(), rule["glob"].casefold()):
+            return rule["destination"]
+    return "0 Inbox"
+
+
+def build_plan(target: Path, strategy: str, rules: list[dict]) -> tuple[list[dict], list[dict]]:
     moves, skipped = [], []
     for item in sorted(target.iterdir(), key=lambda p: p.name.casefold()):
-        if item.name == ".folder-organizer":
+        if item.name == ".folder-organizer" or item.name in PARA_ROOTS:
             skipped.append({"path": str(item), "reason": "control-directory"})
         elif item.name.startswith("."):
             skipped.append({"path": str(item), "reason": "hidden"})
@@ -62,7 +88,7 @@ def build_plan(target: Path) -> tuple[list[dict], list[dict]]:
         elif not item.is_file():
             skipped.append({"path": str(item), "reason": "not-a-file"})
         else:
-            category = category_for(item)
+            category = category_for(item) if strategy == "extension" else para_destination(item, rules)
             destination = available_destination(target / category, item.name)
             moves.append({"source": str(item), "destination": str(destination), "category": category})
     return moves, skipped
@@ -78,16 +104,17 @@ def output(mode: str, target: Path, moves: list[dict], skipped: list[dict], mani
                      ensure_ascii=False, indent=2))
 
 
-def plan_or_apply(command: str, raw_target: str) -> None:
+def plan_or_apply(command: str, raw_target: str, strategy: str, raw_rules: str | None) -> None:
     target = validate_target(raw_target)
-    moves, skipped = build_plan(target)
+    rules = load_para_rules(raw_rules) if strategy == "para" else []
+    moves, skipped = build_plan(target, strategy, rules)
     if command == "plan":
         output("plan", target, moves, skipped)
         return
     completed = []
     for move in moves:
         source, destination = Path(move["source"]), Path(move["destination"])
-        destination.parent.mkdir(exist_ok=True)
+        destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(source), str(destination))
         completed.append(move)
     control = target / ".folder-organizer" / "manifests"
@@ -126,10 +153,12 @@ def main() -> None:
     for name in ("plan", "apply"):
         child = sub.add_parser(name)
         child.add_argument("target")
+        child.add_argument("--strategy", choices=("extension", "para"), default="extension")
+        child.add_argument("--rules", help="JSON rules file for PARA mode")
     restore_parser = sub.add_parser("restore")
     restore_parser.add_argument("manifest")
     args = parser.parse_args()
-    restore(args.manifest) if args.command == "restore" else plan_or_apply(args.command, args.target)
+    restore(args.manifest) if args.command == "restore" else plan_or_apply(args.command, args.target, args.strategy, args.rules)
 
 
 if __name__ == "__main__":
